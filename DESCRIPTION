@@ -1,7 +1,7 @@
 Package: dartRverse
 Title: Install and Load the 'dartRverse' Suits of Packages
-Version: 1.3.0
-Date: 2026-11-18
+Version: 1.3.1
+Date: 2026-12-08
 Revision: Hardy Hedgehog
 Authors@R: c(
             person("Bernd", "Gruber", email="bernd.gruber@canberra.edu.au", role=c("aut","cre")), 
@@ -21,7 +21,7 @@ Description: Provides a single function that supports the installation of all pa
 URL: https://github.com/green-striped-gecko/dartRverse
 License: GPL (>= 3)
 Depends: R (>= 3.5)
-Imports: cli (>= 3.4.0), rlang, remotes, httr, BiocManager
+Imports: cli (>= 3.4.0), rlang, remotes, httr
 Suggests: 
    dartR.base,
    dartR.data,
