@@ -1,3 +1,13 @@
+# dartRverse 1.3.1
+
+* `dartRverse_install()` no longer uses BiocManager (removed from Imports).
+  The Bioconductor repository is now the release that R itself associates
+  with its version (`utils::setRepositories()`), or `R_BIOC_VERSION` if set.
+  BiocManager chose a Bioconductor development release on R-devel and
+  stopped there (CRAN check error on r-devel-linux-x86_64-fedora-gcc), and
+  it depended on BiocVersion without declaring it. Without a CRAN mirror
+  set, the cloud mirror is used, as before.
+
 # dartRverse 1.3.0
 
 * dartRverse packages at version 1.3.0 (dartR.data stays at 1.2.7, as on

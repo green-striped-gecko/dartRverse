@@ -6,18 +6,51 @@ dartR_install_order <- function() {
     "dartR.captive", "dartR.sexlinked")
 }
 
-# Bioconductor's address depends on the R version, which is why BiocManager is
-# needed. Only the software repository is used: the annotation, experiment,
-# workflow and book repositories have no Windows binaries, so including them
-# prints 404 warnings for packages that dartR does not use.
+# Bioconductor's address depends on the R version. R itself knows the
+# Bioconductor release that goes with it (the file etc/repositories, which also
+# honours R_BIOC_VERSION), so this is what is used, through setRepositories().
+# BiocManager is not used: it can choose a Bioconductor development release
+# (on R-devel, for example), which CRAN packages must not use.
+# Only the software repository is used: the annotation, experiment, workflow
+# and book repositories have no Windows binaries, so including them prints 404
+# warnings for packages that dartR does not use. The user's CRAN mirror is
+# kept; without one, the cloud mirror is used.
 dartR_repos <- function() {
-  repos <- tryCatch(
-    suppressWarnings(suppressMessages(BiocManager::repositories())),
-    error = function(e) {
-      stop(paste0("Could not work out the Bioconductor repository for R ", getRversion(), ": ",
-                  conditionMessage(e), "\nNothing was installed."), call. = FALSE)
-    })
-  repos[names(repos) %in% c("BioCsoft", "CRAN")]
+  old <- options(repos = getOption("repos"))
+  on.exit(options(old), add = TRUE)
+  repos <- tryCatch({
+    # setRepositories() has no name argument before R 4.1; CRAN and BioCsoft
+    # are the first two entries of R's repository list
+    if ("name" %in% names(formals(utils::setRepositories))) {
+      utils::setRepositories(name = c("CRAN", "BioCsoft"))
+    } else {
+      utils::setRepositories(ind = 1:2)
+    }
+    getOption("repos")
+  }, error = function(e) {
+    stop(paste0("Could not work out the Bioconductor repository for R ", getRversion(), ": ",
+                conditionMessage(e), "
+Nothing was installed."), call. = FALSE)
+  })
+  repos <- repos[names(repos) %in% c("BioCsoft", "CRAN")]
+  if (!"BioCsoft" %in% names(repos)) {
+    stop(paste0("Could not work out the Bioconductor repository for R ", getRversion(),
+                ".
+Nothing was installed."), call. = FALSE)
+  }
+  if (!"CRAN" %in% names(repos) || repos[["CRAN"]] == "@CRAN@") {
+    repos[["CRAN"]] <- "https://cloud.r-project.org"
+  }
+  repos
+}
+
+# The Bioconductor release in a repository address, e.g. "3.22" from
+# https://bioconductor.org/packages/3.22/bioc, or NA.
+dartR_bioc_version <- function(repos = dartR_repos()) {
+  url <- unname(repos["BioCsoft"])
+  if (length(url) != 1 || is.na(url)) return(NA_character_)
+  v <- sub(".*/packages/([0-9]+[.][0-9]+)/bioc/?$", "\\1", url)
+  if (identical(v, url)) NA_character_ else v
 }
 
 # Names of the Bioconductor packages that pkgs need, at any depth.
@@ -57,9 +90,8 @@ dartR_prepare_bioc <- function(pkgs, repos) {
     stop(paste0("Could not install the Bioconductor package(s) ", paste(bad, collapse = ", "),
                 " that dartR needs, so no dartR package was changed.\n",
                 if (length(why) > 0) paste0("R reported: ", paste(unique(why), collapse = "; "), "\n"),
-                "Bioconductor ", tryCatch(as.character(BiocManager::version()), error = function(e) "?"),
+                "Bioconductor ", dartR_bioc_version(repos),
                 " is the release for R ", getRversion(), ". ",
-                "BiocManager::valid() reports problems with your Bioconductor packages. ",
                 "On Linux and macOS, these packages can need system libraries such as zlib."),
          call. = FALSE)
   }
@@ -92,15 +124,14 @@ dartR_sort_warning <- function(w, add) {
   if (dartR_repo_noise(msg)) invokeRestart("muffleWarning")
 }
 
-# remotes has its own table of Bioconductor releases, which can be out of date
-# (it chose 3.18 for R 4.4, where BiocManager says 3.20), but it honours this
-# variable. A value the user has set is kept. Returns the value to restore: NA if
-# the variable was not set.
-dartR_set_bioc_version <- function() {
+# remotes has its own table of Bioconductor releases, which can differ from
+# R's (it chose 3.18 for R 4.4), but it honours this variable, so it is set to
+# the release in repos (from dartR_repos()). A value the user has set is kept.
+# Returns the value to restore: NA if the variable was not set.
+dartR_set_bioc_version <- function(repos) {
   old <- Sys.getenv("R_BIOC_VERSION", unset = NA)
   if (is.na(old)) {
-    v <- tryCatch(suppressWarnings(suppressMessages(as.character(BiocManager::version()))),
-                  error = function(e) NA_character_)
+    v <- dartR_bioc_version(repos)
     if (!is.na(v)) Sys.setenv(R_BIOC_VERSION = v)
   }
   old
@@ -136,7 +167,7 @@ dartR_install_one <- function(pk, rep, branch, repos) {
     return(if (is.null(why)) NULL else paste(why, collapse = "; "))
   }
   why <- NULL
-  old.bioc <- dartR_set_bioc_version()
+  old.bioc <- dartR_set_bioc_version(repos)
   on.exit(dartR_reset_bioc_version(old.bioc), add = TRUE)
   cat(cli::col_green(paste0("  Installing ", pk, " from Github from branch [", branch, "] \n")))
   tryCatch(

@@ -438,9 +438,39 @@ test_that("an unreadable package list stops before anything changes", {
 })
 
 test_that("only Bioconductor software and CRAN are used as repositories", {
-  skip_if_not_installed("BiocManager")
-  repos <- suppressWarnings(dartR_repos())
+  repos <- dartR_repos()
   expect_setequal(names(repos), c("BioCsoft", "CRAN"))
+})
+
+# CRAN policy: the Bioconductor release is the one R associates with itself
+# (never a development release that BiocManager can choose, e.g. on R-devel)
+test_that("the Bioconductor release is R's own, or R_BIOC_VERSION", {
+  old_env <- Sys.getenv("R_BIOC_VERSION", unset = NA)
+  old_opt <- options(repos = c(CRAN = "@CRAN@"))
+  on.exit({
+    options(old_opt)
+    if (is.na(old_env)) Sys.unsetenv("R_BIOC_VERSION") else Sys.setenv(R_BIOC_VERSION = old_env)
+  })
+  Sys.unsetenv("R_BIOC_VERSION")
+  repos <- dartR_repos()
+  expect_match(repos[["BioCsoft"]], "/packages/[0-9]+[.][0-9]+/bioc$")
+  expect_false(is.na(dartR_bioc_version(repos)))
+  # no CRAN mirror chosen: the cloud mirror; options unchanged
+  expect_equal(repos[["CRAN"]], "https://cloud.r-project.org")
+  expect_identical(getOption("repos"), c(CRAN = "@CRAN@"))
+
+  Sys.setenv(R_BIOC_VERSION = "3.20")
+  expect_equal(dartR_bioc_version(dartR_repos()), "3.20")
+
+  # the user's CRAN mirror is kept
+  options(repos = c(CRAN = "https://cran.example.org"))
+  expect_equal(dartR_repos()[["CRAN"]], "https://cran.example.org")
+})
+
+test_that("the Bioconductor release is read from the repository address", {
+  expect_equal(dartR_bioc_version(c(BioCsoft = "https://bioconductor.org/packages/3.24/bioc")), "3.24")
+  expect_true(is.na(dartR_bioc_version(c(CRAN = "https://cloud.r-project.org"))))
+  expect_true(is.na(dartR_bioc_version(c(BioCsoft = "https://example.org/bioc"))))
 })
 
 # Unloading and restoring, on the real packages
@@ -658,19 +688,20 @@ test_that("warnings about unused Bioconductor repositories are dropped", {
   )
 })
 
-test_that("Github installs use the Bioconductor release from BiocManager", {
+test_that("Github installs use R's Bioconductor release", {
   old <- Sys.getenv("R_BIOC_VERSION", unset = NA)
   on.exit(if (is.na(old)) Sys.unsetenv("R_BIOC_VERSION") else Sys.setenv(R_BIOC_VERSION = old))
   run <- function() {
     seen <- NULL
-    with_mocked_bindings(
-      capture.output(mock_with(
+    capture.output(mock_with(
+      with_mocked_bindings(
         dartRverse_install("dartR.sim", rep = "Github", branch = "dev"),
-        gh = function(repo, ...) seen <<- Sys.getenv("R_BIOC_VERSION")
-      )),
-      version = function() package_version("3.20"),
-      .package = "BiocManager"
-    )
+        dartR_repos = function() c(CRAN = "http://127.0.0.1:9",
+                                   BioCsoft = "https://bioconductor.org/packages/3.20/bioc"),
+        .package = "dartRverse"
+      ),
+      gh = function(repo, ...) seen <<- Sys.getenv("R_BIOC_VERSION")
+    ))
     seen
   }
 
