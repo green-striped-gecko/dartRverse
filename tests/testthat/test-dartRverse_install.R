@@ -442,33 +442,28 @@ test_that("only Bioconductor software and CRAN are used as repositories", {
   expect_setequal(names(repos), c("BioCsoft", "CRAN"))
 })
 
-# CRAN policy: the Bioconductor release is the one R associates with itself
-# (never a development release that BiocManager can choose, e.g. on R-devel)
-test_that("the Bioconductor release is R's own, or R_BIOC_VERSION", {
-  old_env <- Sys.getenv("R_BIOC_VERSION", unset = NA)
+# CRAN policy: the Bioconductor repository is the one R gives (never a
+# development release that BiocManager can choose, e.g. on R-devel). Its
+# address depends on the R installation (CRAN's check machines use a local
+# mirror, whose repository list ignores R_BIOC_VERSION), so only the
+# CRAN mirror handling is checked against the real list here.
+test_that("the CRAN mirror is kept, or the cloud mirror is used; options unchanged", {
   old_opt <- options(repos = c(CRAN = "@CRAN@"))
-  on.exit({
-    options(old_opt)
-    if (is.na(old_env)) Sys.unsetenv("R_BIOC_VERSION") else Sys.setenv(R_BIOC_VERSION = old_env)
-  })
-  Sys.unsetenv("R_BIOC_VERSION")
+  on.exit(options(old_opt))
   repos <- dartR_repos()
-  expect_match(repos[["BioCsoft"]], "/packages/[0-9]+[.][0-9]+/bioc$")
-  expect_false(is.na(dartR_bioc_version(repos)))
-  # no CRAN mirror chosen: the cloud mirror; options unchanged
+  expect_true(nzchar(repos[["BioCsoft"]]))
   expect_equal(repos[["CRAN"]], "https://cloud.r-project.org")
   expect_identical(getOption("repos"), c(CRAN = "@CRAN@"))
 
-  Sys.setenv(R_BIOC_VERSION = "3.20")
-  expect_equal(dartR_bioc_version(dartR_repos()), "3.20")
-
-  # the user's CRAN mirror is kept
   options(repos = c(CRAN = "https://cran.example.org"))
   expect_equal(dartR_repos()[["CRAN"]], "https://cran.example.org")
+  expect_identical(getOption("repos"), c(CRAN = "https://cran.example.org"))
 })
 
 test_that("the Bioconductor release is read from the repository address", {
   expect_equal(dartR_bioc_version(c(BioCsoft = "https://bioconductor.org/packages/3.24/bioc")), "3.24")
+  expect_equal(dartR_bioc_version(c(BioCsoft = "file:///srv/R/Repositories/Bioconductor/3.24/bioc")), "3.24")
+  expect_equal(dartR_bioc_version(c(BioCsoft = "https://bioconductor.org/packages/3.20/bioc/")), "3.20")
   expect_true(is.na(dartR_bioc_version(c(CRAN = "https://cloud.r-project.org"))))
   expect_true(is.na(dartR_bioc_version(c(BioCsoft = "https://example.org/bioc"))))
 })
