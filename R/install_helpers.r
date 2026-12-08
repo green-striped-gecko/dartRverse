@@ -45,11 +45,14 @@ Nothing was installed."), call. = FALSE)
 }
 
 # The Bioconductor release in a repository address, e.g. "3.22" from
-# https://bioconductor.org/packages/3.22/bioc, or NA.
+# https://bioconductor.org/packages/3.22/bioc, or NA. The address depends on
+# the R installation (CRAN's check machines use a local mirror).
 dartR_bioc_version <- function(repos = dartR_repos()) {
   url <- unname(repos["BioCsoft"])
   if (length(url) != 1 || is.na(url)) return(NA_character_)
-  v <- sub(".*/packages/([0-9]+[.][0-9]+)/bioc/?$", "\\1", url)
+  # the release is the part before /bioc, also in local mirrors such as
+  # file:///srv/R/Repositories/Bioconductor/3.24/bioc
+  v <- sub("^.*/([0-9]+[.][0-9]+)/bioc/?$", "\\1", url)
   if (identical(v, url)) NA_character_ else v
 }
 
